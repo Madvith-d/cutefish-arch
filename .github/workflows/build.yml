@@ -108,6 +108,7 @@ jobs:
 
       - name: Build packages
         run: |
+          set -o pipefail
           chown -R builduser:builduser "$GITHUB_WORKSPACE"
           sudo -u builduser makepkg --noconfirm --skippgpcheck 2>&1 | tail -c 200000
 

@@ -84,8 +84,11 @@ build() {
   mkdir -p "$srcdir/manifests" "$stage"
 
   # lzfse is vendored (not in the official repositories) and links statically.
+  # Its cmake_minimum_required predates CMake 4; the policy override is the
+  # documented workaround.
   cmake -S "$srcdir/lzfse" -B "$srcdir/build/lzfse" \
     -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     -DBUILD_SHARED_LIBS=OFF -DLZFSE_DISABLE_TESTS=1
   cmake --build "$srcdir/build/lzfse" --parallel "$(nproc)"
   DESTDIR="$srcdir/deps" cmake --install "$srcdir/build/lzfse"
