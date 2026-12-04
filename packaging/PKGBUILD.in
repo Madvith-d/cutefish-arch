@@ -91,6 +91,14 @@ prepare() {
   # uses elsewhere (upstream source, qt-plugins platformtheme.cpp).
   sed -i 's/QWindowSystemInterface::handleThemeChange(window)/QWindowSystemInterface::handleThemeChange()/' \
     "$srcdir/qt-plugins/platformtheme/platformtheme.cpp"
+
+  # Arch ships libical 4, which renamed icalcomponent_new_clone and whose
+  # rrule accessors are pointer-based; upstream calendar targets Debian's
+  # libical. eventfile.cpp is the only file affected.
+  sed -i -e 's/icalcomponent_new_clone(/icalcomponent_clone(/g' \
+         -e 's/= icalproperty_get_rrule(property);/= *icalproperty_get_rrule(property);/' \
+         -e 's/icalproperty_set_rrule(property, rule);/icalproperty_set_rrule(property, \&rule);/' \
+    "$srcdir/calendar/src/eventfile.cpp"
 }
 
 build() {
