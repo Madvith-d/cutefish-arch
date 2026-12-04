@@ -143,7 +143,7 @@ build() {
   # repository builds it from these pinned release tarballs with this pinned
   # Zig. It links in whole, so nothing of it is needed at run time.
   mkdir -p "$srcdir/zigdeps"
-  tar -xf "$srcdir/libghostty-vt-1.0.1-deps.tar.gz" -C "$srcdir/zigdeps"
+  tar -xf "$srcdir/libghostty-vt-1.0.1-deps.tar.gz" --strip-components=1 -C "$srcdir/zigdeps"
   export PATH="$srcdir/zig-x86_64-linux-0.17.1:$PATH"
   (
     cd "$srcdir/libghostty-vt-1.0.1"
