@@ -1,0 +1,268 @@
+# Maintainer: Madvith D Amin <madroux930@gmail.com>
+# Generated from packaging/PKGBUILD.in by packaging/gen-pkgbuild.sh.
+# Every component is pinned to the exact upstream commit listed in source=().
+pkgbase=cutefish-desktop
+pkgname=(
+  cutefish-toolkit
+  cutefish-framework
+  cutefish-qt-plugins
+  cutefish-icons
+  cutefish-core
+  cutefish-dm
+  cutefish-filemanager
+  cutefish-terminal
+  xdg-desktop-portal-cutefish
+  cutefish-settings
+  cutefish-system-monitor
+  cutefish-text-editor
+  cutefish-video-player
+  cutefish-calendar
+  cutefish-calculator
+  cutefish-preview
+  cutefish-compositor
+  cutefish-wallpapers
+  cutefish-computer-use
+  cutefish-desktop
+)
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="The Cutefish desktop environment, built from upstream git for Arch Linux"
+arch=('x86_64')
+url="https://github.com/cutefishos"
+license=('BSD-3-Clause')
+makedepends=(
+  'clang' 'cmake' 'ninja' 'gettext' 'git' 'python' 'pkgconf' 'rsync' 'curl'
+  'wayland' 'wayland-protocols' 'libglvnd' 'mesa' 'libdrm' 'libinput' 'seatd'
+  'systemd' 'pam' 'fontconfig' 'freetype2' 'harfbuzz' 'icu' 'expat'
+  'libpng' 'libjpeg-turbo' 'libwebp' 'libtiff' 'libheif' 'libjxl'
+  'lcms2' 'openjpeg2' 'highway' 'abseil-cpp' 'bzip2' 'zlib' 'xz' 'pcre2'
+  'libxkbcommon' 'libxcb' 'libxcursor'
+  'pipewire' 'ffmpeg' 'libva'
+  'libarchive' 'fuse3' 'libmtp' 'smbclient' 'libssh' 'libzip' 'lzfse'
+  'gtk-update-icon-cache' 'qt6-base' 'qt6-declarative' 'librsvg'
+  'mpv' 'libical' 'rust'
+)
+source=(
+  'cutefish-toolkit::git+https://github.com/cutefishos/cutefish-toolkit.git#commit=@COMMIT_CUTEFISH_TOOLKIT@'
+  'cutefish-framework::git+https://github.com/cutefishos/cutefish-framework.git#commit=@COMMIT_CUTEFISH_FRAMEWORK@'
+  'qt-plugins::git+https://github.com/cutefishos/qt-plugins.git#commit=@COMMIT_QT_PLUGINS@'
+  'icons::git+https://github.com/cutefishos/icons.git#commit=@COMMIT_ICONS@'
+  'cutefish-core::git+https://github.com/cutefishos/cutefish-core.git#commit=@COMMIT_CUTEFISH_CORE@'
+  'cutefish-dm::git+https://github.com/cutefishos/cutefish-dm.git#commit=@COMMIT_CUTEFISH_DM@'
+  'filemanager::git+https://github.com/cutefishos/filemanager.git#commit=@COMMIT_FILEMANAGER@'
+  'terminal::git+https://github.com/cutefishos/terminal.git#commit=@COMMIT_TERMINAL@'
+  'xdg-desktop-portal-cutefish::git+https://github.com/cutefishos/xdg-desktop-portal-cutefish.git#commit=@COMMIT_XDG_DESKTOP_PORTAL_CUTEFISH@'
+  'settings::git+https://github.com/cutefishos/settings.git#commit=@COMMIT_SETTINGS@'
+  'system-monitor::git+https://github.com/cutefishos/system-monitor.git#commit=@COMMIT_SYSTEM_MONITOR@'
+  'text-editor::git+https://github.com/cutefishos/text-editor.git#commit=@COMMIT_TEXT_EDITOR@'
+  'video-player::git+https://github.com/cutefishos/video-player.git#commit=@COMMIT_VIDEO_PLAYER@'
+  'calendar::git+https://github.com/cutefishos/calendar.git#commit=@COMMIT_CALENDAR@'
+  'calculator::git+https://github.com/cutefishos/calculator.git#commit=@COMMIT_CALCULATOR@'
+  'preview::git+https://github.com/cutefishos/preview.git#commit=@COMMIT_PREVIEW@'
+  'cutefish-compositor::git+https://github.com/cutefishos/cutefish-compositor.git#commit=@COMMIT_CUTEFISH_COMPOSITOR@'
+  'wallpapers::git+https://github.com/cutefishos/wallpapers.git#commit=@COMMIT_WALLPAPERS@'
+  'cutefish-computer-use::git+https://github.com/cutefishos/cutefish-computer-use.git#commit=@COMMIT_CUTEFISH_COMPUTER_USE@'
+)
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP'
+            'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+# Shared library dependencies of every graphical component.
+_depends_common=(
+  'wayland' 'libglvnd' 'mesa' 'systemd-libs' 'fontconfig' 'freetype2'
+  'harfbuzz' 'icu' 'libpng' 'libjpeg-turbo' 'libwebp' 'libtiff' 'libheif'
+  'libjxl' 'expat' 'gcc-libs'
+)
+
+build() {
+  local stage="$srcdir/stage"
+  export CMAKE_PREFIX_PATH="$stage/usr"
+  export PKG_CONFIG_PATH="$stage/usr/lib/pkgconfig:$stage/usr/share/pkgconfig:$PKG_CONFIG_PATH"
+  mkdir -p "$srcdir/manifests" "$stage"
+
+  # Pinned third-party checkouts the builds need.
+  (cd "$srcdir/cutefish-toolkit" && ./scripts/fetch-skia.sh)
+  (cd "$srcdir/cutefish-framework" && ./scripts/fetch-pdfium.sh)
+
+  _cmake() {
+    local name="$1"
+    shift
+    cmake -S "$srcdir/$name" -B "$srcdir/build/$name" \
+      -DCMAKE_INSTALL_PREFIX=/usr \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DBUILD_TESTING=OFF \
+      "$@"
+    cmake --build "$srcdir/build/$name" --parallel "$(nproc)"
+    DESTDIR="$stage" cmake --install "$srcdir/build/$name"
+    (cd "$stage" && find . -type f -o -type l | sed 's|^\./||' | sort) \
+      > "$srcdir/manifests/$name.files"
+    echo ":: $name installed to stage"
+  }
+
+  # The order matters: every component builds against the ones above it.
+  _cmake cutefish-toolkit
+  _cmake cutefish-framework
+  _cmake qt-plugins
+  _cmake icons
+  _cmake cutefish-core
+  _cmake cutefish-dm
+  _cmake filemanager
+  _cmake terminal
+  _cmake xdg-desktop-portal-cutefish
+  _cmake settings
+  _cmake system-monitor
+  _cmake text-editor
+  _cmake video-player
+  _cmake calendar
+  _cmake calculator
+  _cmake preview
+  _cmake cutefish-compositor
+  _cmake wallpapers
+
+  (cd "$srcdir/cutefish-computer-use" && cargo build --release --locked)
+}
+
+# Copies every file a component installed into the stage into $pkgdir.
+_pkg_from_manifest() {
+  local name="$1"
+  rsync -aR --files-from="$srcdir/manifests/$name.files" "$stage/" "$pkgdir/"
+}
+
+package_cutefish-toolkit() {
+  pkgdesc="Cutefish UI toolkit built on Skia"
+  depends=("${_depends_common[@]}" 'libxkbcommon')
+  _pkg_from_manifest cutefish-toolkit
+}
+
+package_cutefish-framework() {
+  pkgdesc="Cutefish clients of system services, file operations and PDF support"
+  depends=("cutefish-toolkit" "${_depends_common[@]}" 'libarchive' 'fuse3'
+           'libmtp' 'smbclient' 'libssh' 'libzip' 'lzfse' 'curl' 'xz')
+  _pkg_from_manifest cutefish-framework
+}
+
+package_cutefish-qt-plugins() {
+  pkgdesc="Qt 6 platform and theme integration for the Cutefish desktop"
+  depends=('cutefish-toolkit' 'qt6-base' 'qt6-declarative' 'qt6-wayland' 'librsvg')
+  _pkg_from_manifest qt-plugins
+}
+
+package_cutefish-icons() {
+  pkgdesc="Cutefish default icon theme"
+  depends=()
+  _pkg_from_manifest icons
+}
+
+package_cutefish-core() {
+  pkgdesc="Cutefish session, system services and polkit agent"
+  depends=("cutefish-toolkit" "cutefish-framework" "${_depends_common[@]}"
+           'libxkbcommon' 'polkit')
+  _pkg_from_manifest cutefish-core
+}
+
+package_cutefish-dm() {
+  pkgdesc="Cutefish display manager (login screen)"
+  depends=("cutefish-toolkit" "cutefish-framework" "${_depends_common[@]}"
+           'pam' 'seatd')
+  _pkg_from_manifest cutefish-dm
+}
+
+package_cutefish-filemanager() {
+  pkgdesc="Cutefish file manager, desktop and icons"
+  depends=("cutefish-toolkit" "cutefish-framework" "cutefish-core"
+           "${_depends_common[@]}" 'libxkbcommon' 'libarchive' 'fuse3' 'libmtp'
+           'smbclient' 'libssh' 'libzip' 'lzfse')
+  _pkg_from_manifest filemanager
+}
+
+package_cutefish-terminal() {
+  pkgdesc="Cutefish terminal"
+  depends=("cutefish-toolkit" "cutefish-framework" "cutefish-core" "${_depends_common[@]}")
+  _pkg_from_manifest terminal
+}
+
+package_xdg-desktop-portal-cutefish() {
+  pkgdesc="xdg-desktop-portal backend for the Cutefish desktop"
+  depends=("cutefish-toolkit" "cutefish-framework" 'xdg-desktop-portal')
+  _pkg_from_manifest xdg-desktop-portal-cutefish
+}
+
+package_cutefish-settings() {
+  pkgdesc="Cutefish system settings"
+  depends=("cutefish-toolkit" "cutefish-framework" "cutefish-core"
+           "${_depends_common[@]}" 'pipewire' 'libxkbcommon' 'libxcursor')
+  _pkg_from_manifest settings
+}
+
+package_cutefish-system-monitor() {
+  pkgdesc="Cutefish system monitor"
+  depends=("cutefish-toolkit" "cutefish-framework" "cutefish-core" "${_depends_common[@]}")
+  _pkg_from_manifest system-monitor
+}
+
+package_cutefish-text-editor() {
+  pkgdesc="Cutefish text editor"
+  depends=("cutefish-toolkit" "cutefish-framework" "cutefish-core" "${_depends_common[@]}")
+  _pkg_from_manifest text-editor
+}
+
+package_cutefish-video-player() {
+  pkgdesc="Cutefish video player"
+  depends=("cutefish-toolkit" "cutefish-framework" "cutefish-core" "${_depends_common[@]}" 'mpv')
+  _pkg_from_manifest video-player
+}
+
+package_cutefish-calendar() {
+  pkgdesc="Cutefish calendar"
+  depends=("cutefish-toolkit" "cutefish-framework" "cutefish-core" "${_depends_common[@]}" 'libical' 'curl')
+  _pkg_from_manifest calendar
+}
+
+package_cutefish-calculator() {
+  pkgdesc="Cutefish calculator"
+  depends=("cutefish-toolkit" "cutefish-framework" "cutefish-core" "${_depends_common[@]}")
+  _pkg_from_manifest calculator
+}
+
+package_cutefish-preview() {
+  pkgdesc="Cutefish image and PDF viewer"
+  depends=("cutefish-toolkit" "cutefish-framework" "cutefish-core" "${_depends_common[@]}")
+  _pkg_from_manifest preview
+}
+
+package_cutefish-compositor() {
+  pkgdesc="Cutefish Wayland compositor, window manager, dock and lock screen"
+  depends=("cutefish-toolkit" "cutefish-framework" "cutefish-core"
+           "${_depends_common[@]}" 'libdrm' 'libinput' 'seatd' 'libxkbcommon'
+           'xorg-server-xwayland' 'pipewire')
+  _pkg_from_manifest cutefish-compositor
+}
+
+package_cutefish-wallpapers() {
+  pkgdesc="Cutefish default wallpapers"
+  depends=()
+  _pkg_from_manifest wallpapers
+}
+
+package_cutefish-computer-use() {
+  pkgdesc="Cutefish MCP server that lets coding agents use the desktop"
+  depends=("cutefish-toolkit" 'wayland')
+  install -Dm755 "$srcdir/cutefish-computer-use/target/release/cutefish-computer-use" \
+    "$pkgdir/usr/bin/cutefish-computer-use"
+}
+
+package_cutefish-desktop() {
+  pkgdesc="The Cutefish desktop environment (meta package)"
+  depends=(
+    'cutefish-toolkit' 'cutefish-framework' 'cutefish-qt-plugins' 'cutefish-icons'
+    'cutefish-core' 'cutefish-filemanager' 'cutefish-terminal'
+    'xdg-desktop-portal-cutefish' 'cutefish-settings' 'cutefish-system-monitor'
+    'cutefish-text-editor' 'cutefish-video-player' 'cutefish-calendar'
+    'cutefish-calculator' 'cutefish-preview' 'cutefish-compositor'
+    'cutefish-wallpapers' 'cutefish-dm' 'cutefish-computer-use'
+  )
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/licenses/cutefish-desktop/README" <<EOF
+This meta package installs the Cutefish desktop built by
+https://github.com/Madvith-d/cutefish-arch from upstream git sources.
+Select "Cutefish (Wayland)" at your display manager to use it.
+EOF
+}

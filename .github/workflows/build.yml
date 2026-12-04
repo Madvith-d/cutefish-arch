@@ -1,0 +1,189 @@
+name: Build Arch packages
+
+on:
+  schedule:
+    # Daily at 02:30 UTC.
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild even if upstream is unchanged"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "aur/**"
+      - ".gitignore"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-arch
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.decide.outputs.changed }}
+      version: ${{ steps.decide.outputs.version }}
+      upstream: ${{ steps.decide.outputs.upstream }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve upstream HEADs
+        run: ./scripts/resolve-upstream.sh > upstream.json
+
+      - name: Decide whether to build
+        id: decide
+        env:
+          FORCE: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || inputs.force == true }}
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import datetime, hashlib, json, os, sys
+
+          upstream = json.load(open("upstream.json"))
+          try:
+              state = json.load(open("state.json"))
+          except (FileNotFoundError, json.JSONDecodeError):
+              state = {}
+          if not isinstance(state, dict) or set(state) != set(upstream):
+              state = {}
+
+          changed = (upstream != state) or os.environ.get("FORCE") == "true"
+          version = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d.%H%M")
+          compact = json.dumps(upstream, sort_keys=True, separators=(",", ":"))
+
+          print("changed=%s" % ("true" if changed else "false"))
+          print("version=%s" % version)
+          print("upstream=%s" % compact)
+          EOF
+
+      - name: Summary
+        run: |
+          {
+            echo "### Upstream state"
+            echo '```'
+            cat upstream.json
+            echo '```'
+            echo "changed: ${{ steps.decide.outputs.changed }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    container:
+      image: archlinux:base
+    steps:
+      - name: Install build dependencies
+        run: |
+          sed -i 's/^#Color$/Color/' /etc/pacman.conf
+          pacman -Syu --noconfirm
+          pacman -S --needed --noconfirm \
+            sudo git rsync base-devel clang cmake ninja gettext python pkgconf curl \
+            wayland wayland-protocols libglvnd mesa libdrm libinput seatd systemd pam \
+            fontconfig freetype2 harfbuzz icu expat \
+            libpng libjpeg-turbo libwebp libtiff libheif libjxl lcms2 openjpeg2 \
+            highway abseil-cpp bzip2 zlib xz pcre2 libxkbcommon libxcb libxcursor \
+            pipewire ffmpeg libva libarchive fuse3 libmtp smbclient libssh libzip lzfse \
+            gtk-update-icon-cache qt6-base qt6-declarative librsvg mpv libical rust
+          useradd -m builduser
+          echo 'builduser ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers
+
+      - uses: actions/checkout@v4
+
+      - name: Generate PKGBUILD
+        env:
+          UPSTREAM: ${{ needs.resolve.outputs.upstream }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          echo "$UPSTREAM" | python3 -m json.tool > upstream.json
+          ./packaging/gen-pkgbuild.sh upstream.json "$VERSION" packaging/PKGBUILD.in PKGBUILD
+          grep -E '^pkgver=|^pkgname' PKGBUILD | head -3
+
+      - name: Build packages
+        run: |
+          chown -R builduser:builduser "$GITHUB_WORKSPACE"
+          sudo -u builduser makepkg --noconfirm --skippgpcheck 2>&1 | tail -c 200000
+
+      - name: Build pacman repository
+        run: |
+          repo-add --quiet cutefish.db *.pkg.tar.zst
+          cp cutefish.db.tar.gz cutefish.db
+          cp cutefish.files.tar.gz cutefish.files
+          sha256sum *.pkg.tar.zst cutefish.db cutefish.files > sha256sums.txt
+          ls -la
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: arch-packages
+          path: |
+            *.pkg.tar.zst
+            cutefish.db
+            cutefish.files
+            sha256sums.txt
+          retention-days: 14
+          if-no-files-found: error
+
+  release:
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+      UPSTREAM: ${{ needs.resolve.outputs.upstream }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: arch-packages
+
+      - name: Create dated release
+        run: |
+          notes=$(mktemp)
+          {
+            echo "Cutefish desktop built from upstream git, pinned commits:"
+            echo '```'
+            echo "$UPSTREAM" | python3 -c '
+              import json, sys
+              for repo, sha in sorted(json.load(sys.stdin).items()):
+                  print("%s %s" % (sha[:12], repo))
+            '
+            echo '```'
+            echo ""
+            echo "Packages install with the [one-line installer](https://github.com/${{ github.repository }}#install) or any AUR helper once published."
+          } > "$notes"
+          gh release create "$VERSION" *.pkg.tar.zst cutefish.db cutefish.files sha256sums.txt \
+            --title "Cutefish $VERSION" \
+            --notes-file "$notes"
+
+      - name: Refresh rolling repository release
+        run: |
+          gh release delete repo --cleanup-tag --yes || true
+          gh release create repo *.pkg.tar.zst cutefish.db cutefish.files sha256sums.txt \
+            --title "Rolling pacman repository" \
+            --notes "This rolling release is a pacman repository; do not delete it.
+
+          Server = https://github.com/${{ github.repository }}/releases/download/repo"
+
+      - name: Regenerate AUR package
+        run: |
+          sudo apt-get -y update >/dev/null && sudo apt-get -y install python-pip zstd >/dev/null
+          ./aur/gen-aur-pkgbuild.sh "${{ github.repository }}" "$VERSION" \
+            "$PWD" aur/cutefish-desktop-bin
+
+      - name: Commit built state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "$UPSTREAM" | python3 -m json.tool --sort-keys > state.json
+          git add state.json aur/cutefish-desktop-bin
+          git commit -m "build: record state for $VERSION" || exit 0
+          git push

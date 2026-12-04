@@ -1,0 +1,8 @@
+/upstream.json
+/PKGBUILD
+/*.pkg.tar.zst
+/cutefish.db
+/cutefish.db.tar.gz
+/cutefish.files
+/cutefish.files.tar.gz
+/sha256sums.txt
