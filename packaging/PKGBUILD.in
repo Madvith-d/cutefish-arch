@@ -76,6 +76,15 @@ _depends_common=(
   'libjxl' 'expat' 'gcc-libs'
 )
 
+prepare() {
+  # Qt 6.9 removed the QWindow* overload of
+  # QWindowSystemInterface::handleThemeChange; upstream qt-plugins still calls
+  # it in one of two places. Align it with the zero-argument form it already
+  # uses elsewhere (upstream source, qt-plugins platformtheme.cpp).
+  sed -i 's/QWindowSystemInterface::handleThemeChange(window)/QWindowSystemInterface::handleThemeChange()/' \
+    "$srcdir/qt-plugins/platformtheme/platformtheme.cpp"
+}
+
 build() {
   local stage="$srcdir/stage"
   local deps="$srcdir/deps/usr"
