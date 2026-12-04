@@ -39,13 +39,13 @@ makedepends=(
   'libxkbcommon' 'libxcb' 'libxcursor'
   'pipewire' 'ffmpeg' 'libva'
   'libarchive' 'fuse3' 'libmtp' 'smbclient' 'libssh' 'libzip'
+  'simdutf'
   'gtk-update-icon-cache' 'qt6-base' 'qt6-declarative' 'librsvg'
   'mpv' 'libical' 'rust'
 )
 source=(
   'lzfse::git+https://github.com/lzfse/lzfse.git#commit=e634ca58b4821d9f3d560cdc6df5dec02ffc93fd'
-  'cutefish-toolkit::git+https://github.com/cutefishos/cutefish-toolkit.git#commit=@COMMIT_CUTEFISH_TOOLKIT@'
-  'cutefish-framework::git+https://github.com/cutefishos/cutefish-framework.git#commit=@COMMIT_CUTEFISH_FRAMEWORK@'
+  'cutefish-toolkit::git+https://github.com/cutefishos/cutefish-toolkit.git#commit=@COMMIT_CUTEFISH_TOOLKIT@'  'cutefish-framework::git+https://github.com/cutefishos/cutefish-framework.git#commit=@COMMIT_CUTEFISH_FRAMEWORK@'
   'qt-plugins::git+https://github.com/cutefishos/qt-plugins.git#commit=@COMMIT_QT_PLUGINS@'
   'icons::git+https://github.com/cutefishos/icons.git#commit=@COMMIT_ICONS@'
   'cutefish-core::git+https://github.com/cutefishos/cutefish-core.git#commit=@COMMIT_CUTEFISH_CORE@'
@@ -63,11 +63,19 @@ source=(
   'cutefish-compositor::git+https://github.com/cutefishos/cutefish-compositor.git#commit=@COMMIT_CUTEFISH_COMPOSITOR@'
   'wallpapers::git+https://github.com/cutefishos/wallpapers.git#commit=@COMMIT_WALLPAPERS@'
   'cutefish-computer-use::git+https://github.com/cutefishos/cutefish-computer-use.git#commit=@COMMIT_CUTEFISH_COMPUTER_USE@'
+  'libghostty-vt-1.0.1.tar.gz::https://release.files.ghostty.org/libghostty-vt/1.0.1/libghostty-vt-1.0.1.tar.gz'
+  'libghostty-vt-1.0.1-deps.tar.gz::https://release.files.ghostty.org/libghostty-vt/1.0.1/libghostty-vt-1.0.1-deps.tar.gz'
+  'zig-x86_64-linux-0.17.1.tar.xz::https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz'
 )
 # lzfse is not in the official Arch repositories; it is vendored above and
-# built statically into the file manager.
+# built statically into the file manager. libghostty-vt is what
+# cutefish-terminal embeds; its release tarballs and the Zig that builds them
+# are pinned exactly as upstream's packaging repository pins them.
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP'
-            'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+            'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP'
+            '333dfce97641ef9b536bb9e08907ad86abaaada50e8f7417b70d9284adef37aa'
+            '91a4e10960a52bf5bf4b15aa2a2cddaff8a89d6cd903d3055bda4fd17de3356d'
+            '3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a')
 
 # Shared library dependencies of every graphical component.
 _depends_common=(
@@ -131,6 +139,35 @@ build() {
   _cmake cutefish-core
   _cmake cutefish-dm
   _cmake filemanager
+  # cutefish-terminal embeds the static libghostty-vt; upstream's packaging
+  # repository builds it from these pinned release tarballs with this pinned
+  # Zig. It links in whole, so nothing of it is needed at run time.
+  mkdir -p "$srcdir/zigdeps"
+  tar -xf "$srcdir/libghostty-vt-1.0.1-deps.tar.gz" -C "$srcdir/zigdeps"
+  export PATH="$srcdir/zig-x86_64-linux-0.17.1:$PATH"
+  (
+    cd "$srcdir/libghostty-vt-1.0.1"
+    export ZIG_GLOBAL_CACHE_DIR="$srcdir/zig-cache"
+    DESTDIR="$srcdir/ghostty-stage" zig build --prefix /usr \
+      --prefix-lib-dir lib/cutefish-ghostty-vt \
+      --prefix-include-dir include/cutefish-ghostty-vt \
+      --system "$srcdir/zigdeps" -Dcpu=baseline -Doptimize=ReleaseFast
+  )
+  install -Dm644 "$srcdir/ghostty-stage/usr/lib/cutefish-ghostty-vt/libghostty-vt.a" \
+    "$deps/lib/cutefish-ghostty-vt/libghostty-vt.a"
+  cp -a "$srcdir/ghostty-stage/usr/include/cutefish-ghostty-vt/ghostty" "$deps/include/"
+  install -d "$deps/lib/pkgconfig"
+  cat > "$deps/lib/pkgconfig/cutefish-ghostty-vt.pc" <<EOF
+libdir=$deps/lib/cutefish-ghostty-vt
+includedir=$deps/include
+
+Name: cutefish-ghostty-vt
+Description: libghostty-vt, static, for building Cutefish
+URL: https://github.com/ghostty-org/ghostty
+Version: 1.0.1
+Cflags: -I\${includedir} -DGHOSTTY_STATIC
+Libs: -L\${libdir} -lghostty-vt -lm
+EOF
   _cmake terminal
   _cmake xdg-desktop-portal-cutefish
   _cmake settings
@@ -201,7 +238,8 @@ package_cutefish-filemanager() {
 
 package_cutefish-terminal() {
   pkgdesc="Cutefish terminal"
-  depends=("cutefish-toolkit" "cutefish-framework" "cutefish-core" "${_depends_common[@]}")
+  depends=("cutefish-toolkit" "cutefish-framework" "cutefish-core" "${_depends_common[@]}"
+           'simdutf' 'highway')
   _pkg_from_manifest terminal
 }
 
