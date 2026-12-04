@@ -98,6 +98,10 @@ prepare() {
   sed -i -e 's/icalcomponent_new_clone(/icalcomponent_clone(/g' \
          -e 's/= icalproperty_get_rrule(property);/= *icalproperty_get_rrule(property);/' \
          -e 's/icalproperty_set_rrule(property, rule);/icalproperty_set_rrule(property, \&rule);/' \
+         -e 's/icaldurationtype_from_int(/icaldurationtype_from_seconds(/g' \
+         -e 's/icaldurationtype_as_int(/icaldurationtype_as_seconds(/g' \
+    "$srcdir/calendar/src/eventfile.cpp"
+  sed -i 's|icalcomponent_add_property(event, icalproperty_new_rrule(ruleFor(data.repeat, after)));|{ const icalrecurrencetype rule = ruleFor(data.repeat, after); icalcomponent_add_property(event, icalproperty_new_rrule(\&rule)); }|' \
     "$srcdir/calendar/src/eventfile.cpp"
 }
 
