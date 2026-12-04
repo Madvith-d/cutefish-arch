@@ -38,11 +38,12 @@ makedepends=(
   'lcms2' 'openjpeg2' 'highway' 'abseil-cpp' 'bzip2' 'zlib' 'xz' 'pcre2'
   'libxkbcommon' 'libxcb' 'libxcursor'
   'pipewire' 'ffmpeg' 'libva'
-  'libarchive' 'fuse3' 'libmtp' 'smbclient' 'libssh' 'libzip' 'lzfse'
+  'libarchive' 'fuse3' 'libmtp' 'smbclient' 'libssh' 'libzip'
   'gtk-update-icon-cache' 'qt6-base' 'qt6-declarative' 'librsvg'
   'mpv' 'libical' 'rust'
 )
 source=(
+  'lzfse::git+https://github.com/lzfse/lzfse.git#commit=e634ca58b4821d9f3d560cdc6df5dec02ffc93fd'
   'cutefish-toolkit::git+https://github.com/cutefishos/cutefish-toolkit.git#commit=@COMMIT_CUTEFISH_TOOLKIT@'
   'cutefish-framework::git+https://github.com/cutefishos/cutefish-framework.git#commit=@COMMIT_CUTEFISH_FRAMEWORK@'
   'qt-plugins::git+https://github.com/cutefishos/qt-plugins.git#commit=@COMMIT_QT_PLUGINS@'
@@ -63,8 +64,10 @@ source=(
   'wallpapers::git+https://github.com/cutefishos/wallpapers.git#commit=@COMMIT_WALLPAPERS@'
   'cutefish-computer-use::git+https://github.com/cutefishos/cutefish-computer-use.git#commit=@COMMIT_CUTEFISH_COMPUTER_USE@'
 )
+# lzfse is not in the official Arch repositories; it is vendored above and
+# built statically into the file manager.
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP'
-            'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+            'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 # Shared library dependencies of every graphical component.
 _depends_common=(
@@ -75,9 +78,17 @@ _depends_common=(
 
 build() {
   local stage="$srcdir/stage"
-  export CMAKE_PREFIX_PATH="$stage/usr"
-  export PKG_CONFIG_PATH="$stage/usr/lib/pkgconfig:$stage/usr/share/pkgconfig:$PKG_CONFIG_PATH"
+  local deps="$srcdir/deps/usr"
+  export CMAKE_PREFIX_PATH="$deps:$stage/usr"
+  export PKG_CONFIG_PATH="$deps/lib/pkgconfig:$stage/usr/lib/pkgconfig:$stage/usr/share/pkgconfig:$PKG_CONFIG_PATH"
   mkdir -p "$srcdir/manifests" "$stage"
+
+  # lzfse is vendored (not in the official repositories) and links statically.
+  cmake -S "$srcdir/lzfse" -B "$srcdir/build/lzfse" \
+    -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release \
+    -DBUILD_SHARED_LIBS=OFF -DLZFSE_DISABLE_TESTS=1
+  cmake --build "$srcdir/build/lzfse" --parallel "$(nproc)"
+  DESTDIR="$srcdir/deps" cmake --install "$srcdir/build/lzfse"
 
   # Pinned third-party checkouts the builds need.
   (cd "$srcdir/cutefish-toolkit" && ./scripts/fetch-skia.sh)

@@ -90,7 +90,7 @@ jobs:
             fontconfig freetype2 harfbuzz icu expat \
             libpng libjpeg-turbo libwebp libtiff libheif libjxl lcms2 openjpeg2 \
             highway abseil-cpp bzip2 zlib xz pcre2 libxkbcommon libxcb libxcursor \
-            pipewire ffmpeg libva libarchive fuse3 libmtp smbclient libssh libzip lzfse \
+            pipewire ffmpeg libva libarchive fuse3 libmtp smbclient libssh libzip \
             gtk-update-icon-cache qt6-base qt6-declarative librsvg mpv libical rust
           useradd -m builduser
           echo 'builduser ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers
