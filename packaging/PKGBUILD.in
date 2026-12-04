@@ -41,7 +41,7 @@ makedepends=(
   'libarchive' 'fuse3' 'libmtp' 'smbclient' 'libssh' 'libzip'
   'simdutf'
   'gtk-update-icon-cache' 'qt6-base' 'qt6-declarative' 'librsvg'
-  'mpv' 'libical' 'rust'
+  'mpv' 'rust' 'simdutf'
 )
 source=(
   'lzfse::git+https://github.com/lzfse/lzfse.git#commit=e634ca58b4821d9f3d560cdc6df5dec02ffc93fd'
@@ -66,16 +66,20 @@ source=(
   'libghostty-vt-1.0.1.tar.gz::https://release.files.ghostty.org/libghostty-vt/1.0.1/libghostty-vt-1.0.1.tar.gz'
   'libghostty-vt-1.0.1-deps.tar.gz::https://release.files.ghostty.org/libghostty-vt/1.0.1/libghostty-vt-1.0.1-deps.tar.gz'
   'zig-x86_64-linux-0.17.1.tar.xz::https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz'
+  'libical-3.0.19.tar.gz::https://github.com/libical/libical/releases/download/v3.0.19/libical-3.0.19.tar.gz'
 )
 # lzfse is not in the official Arch repositories; it is vendored above and
 # built statically into the file manager. libghostty-vt is what
 # cutefish-terminal embeds; its release tarballs and the Zig that builds them
-# are pinned exactly as upstream's packaging repository pins them.
+# are pinned exactly as upstream's packaging repository pins them. libical 3
+# is vendored for the calendar, whose recurrence code is written against it;
+# Arch's libical 4 redesigned that API.
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP'
             'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP'
             '333dfce97641ef9b536bb9e08907ad86abaaada50e8f7417b70d9284adef37aa'
             '91a4e10960a52bf5bf4b15aa2a2cddaff8a89d6cd903d3055bda4fd17de3356d'
-            '3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a')
+            '3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a'
+            '6a1e7f0f50a399cbad826bcc286ce10d7151f3df7cc103f641de15160523c73f')
 
 # Shared library dependencies of every graphical component.
 _depends_common=(
@@ -91,18 +95,6 @@ prepare() {
   # uses elsewhere (upstream source, qt-plugins platformtheme.cpp).
   sed -i 's/QWindowSystemInterface::handleThemeChange(window)/QWindowSystemInterface::handleThemeChange()/' \
     "$srcdir/qt-plugins/platformtheme/platformtheme.cpp"
-
-  # Arch ships libical 4, which renamed icalcomponent_new_clone and whose
-  # rrule accessors are pointer-based; upstream calendar targets Debian's
-  # libical. eventfile.cpp is the only file affected.
-  sed -i -e 's/icalcomponent_new_clone(/icalcomponent_clone(/g' \
-         -e 's/= icalproperty_get_rrule(property);/= *icalproperty_get_rrule(property);/' \
-         -e 's/icalproperty_set_rrule(property, rule);/icalproperty_set_rrule(property, \&rule);/' \
-         -e 's/icaldurationtype_from_int(/icaldurationtype_from_seconds(/g' \
-         -e 's/icaldurationtype_as_int(/icaldurationtype_as_seconds(/g' \
-    "$srcdir/calendar/src/eventfile.cpp"
-  sed -i 's|icalcomponent_add_property(event, icalproperty_new_rrule(ruleFor(data.repeat, after)));|{ const icalrecurrencetype rule = ruleFor(data.repeat, after); icalcomponent_add_property(event, icalproperty_new_rrule(\&rule)); }|' \
-    "$srcdir/calendar/src/eventfile.cpp"
 }
 
 build() {
@@ -186,6 +178,14 @@ EOF
   _cmake system-monitor
   _cmake text-editor
   _cmake video-player
+  # The calendar's recurrence code targets libical 3; Arch's libical 4
+  # redesigned that API. Vendored, static, and shadowed through PKG_CONFIG_PATH.
+  cmake -S "$srcdir/libical-3.0.19" -B "$srcdir/build/libical" \
+    -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release \
+    -DBUILD_SHARED_LIBS=OFF -DICAL_GLIB=OFF -DICAL_BUILD_DOCS=OFF \
+    -DUSE_BUILTIN_TZDATA=ON -DCMAKE_INSTALL_LIBDIR=lib
+  cmake --build "$srcdir/build/libical" --parallel "$(nproc)"
+  DESTDIR="$srcdir/deps" cmake --install "$srcdir/build/libical"
   _cmake calendar
   _cmake calculator
   _cmake preview
@@ -288,7 +288,7 @@ package_cutefish-video-player() {
 
 package_cutefish-calendar() {
   pkgdesc="Cutefish calendar"
-  depends=("cutefish-toolkit" "cutefish-framework" "cutefish-core" "${_depends_common[@]}" 'libical' 'curl')
+  depends=("cutefish-toolkit" "cutefish-framework" "cutefish-core" "${_depends_common[@]}" 'curl')
   _pkg_from_manifest calendar
 }
 
